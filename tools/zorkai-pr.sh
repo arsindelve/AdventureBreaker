@@ -1,30 +1,33 @@
 #!/usr/bin/env bash
 # Run a ZorkAI pull request's backend locally so the AdventureBreaker harness can play it.
 #
-#   tools/zorkai-pr.sh up   <PR> <game> [--base] [--merge] [--no-ai]   # worktree + build + start (+ main baseline)
+#   tools/zorkai-pr.sh up   <PR> <game> [--base] [--merge]   # worktree + build + start (+ main baseline)
 #   tools/zorkai-pr.sh down <PR>                             # stop servers, remove worktrees
 #   tools/zorkai-pr.sh status
 #
 # game: zork | planetfall | stationfall
 #
+# Meant to run on the developer's own machine, next to their ZorkAI checkout.
+#
 # The backend runs in ZorkAI's self-hosted mode (ZORKAI_SELF_HOSTED=true): file-backed sessions and
-# saves, no AWS. The AI endpoint is taken from the caller's environment, unchanged:
-#   OPEN_AI_KEY                     -> the real OpenAI API (prod parity; preferred)
-#   OPENAI_BASE_URL / ZORKAI_PROVIDER [+ OPENAI_MODEL] -> any OpenAI-compatible server (Ollama etc.)
-# With neither, the backend refuses to boot. --no-ai boots it against a dead local endpoint instead:
-# only engine-native commands then work (movement, look, wait, spine opening...); anything that
-# needs the AI parser comes back empty and logs AI_FAILURE.
+# saves, no AWS. A working AI is MANDATORY (the parser is load-bearing). Its configuration comes from
+# ZorkAI's gitignored repo-root .env, which is sourced ONLY inside the subshell that launches each
+# server: it is never copied, printed, logged, or exported into this script's own environment.
+# With no .env (a cloud session), the AI settings are taken from the environment instead.
+# `up` fails unless a live AI probe against each started server succeeds.
 #
-# Ports: PR backend = game's local port (zork 5100, planetfall 5101, stationfall 5103, matching
-# ZorkAI's compose.yaml and adventurebreaker/config.py); --base starts origin/main at port+100.
+# Ports: compose's 24/7 containers own 5100/5101/5103 (zork/planetfall/stationfall), so the PR
+# backend runs at that port +100 (5200/5201/5203) and the --base origin/main backend at +200.
 #
-# Env: ZORKAI_DIR   ZorkAI checkout to fetch into (default: ../ZorkAI next to this repo; cloned if absent)
-#      PR_WORK_DIR  where worktrees, logs and save data go (default: $ZORKAI_DIR/../zorkai-pr)
+# Env: ZORKAI_DIR       ZorkAI checkout (default: ../ZorkAI next to this repo)
+#      ZORKAI_ENV_FILE  the .env holding the AI config (default: $ZORKAI_DIR/.env)
+#      PR_WORK_DIR      where worktrees, logs and save data go (default: $ZORKAI_DIR/../zorkai-pr)
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ZORKAI_DIR="${ZORKAI_DIR:-$(cd "$here/.." && pwd)/ZorkAI}"
 PR_WORK_DIR="${PR_WORK_DIR:-$(dirname "$ZORKAI_DIR")/zorkai-pr}"
+ZORKAI_ENV_FILE="${ZORKAI_ENV_FILE:-$ZORKAI_DIR/.env}"
 
 die() { echo "zorkai-pr: $*" >&2; exit 1; }
 
@@ -36,15 +39,35 @@ project_for() {
     *) die "unknown game '$1' (zork|planetfall|stationfall)" ;;
   esac
 }
-port_for()     { case "$1" in zork) echo 5100;; planetfall) echo 5101;; stationfall) echo 5103;; esac; }
+port_for()     { case "$1" in zork) echo 5200;; planetfall) echo 5201;; stationfall) echo 5203;; esac; }
 endpoint_for() { case "$1" in zork) echo ZorkOne;; planetfall) echo Planetfall;; stationfall) echo Stationfall;; esac; }
 
 ensure_repo() {
-  if ! git -C "$ZORKAI_DIR" rev-parse --git-dir >/dev/null 2>&1; then
-    echo "== cloning ZorkAI into $ZORKAI_DIR"
-    GIT_LFS_SKIP_SMUDGE=1 git clone --depth 200 https://github.com/arsindelve/zorkai "$ZORKAI_DIR"
+  git -C "$ZORKAI_DIR" rev-parse --git-dir >/dev/null 2>&1 \
+    || die "no ZorkAI checkout at $ZORKAI_DIR (set ZORKAI_DIR)"
+  # AI config: the .env (local machine), else the environment (a cloud environment's saved
+  # variables, e.g. OPEN_AI_KEY with the real key held as a network secret for api.openai.com).
+  [ -f "$ZORKAI_ENV_FILE" ] || [ -n "${OPEN_AI_KEY:-}${OPENAI_BASE_URL:-}${ZORKAI_PROVIDER:-}" ] \
+    || die "no AI config: no .env at $ZORKAI_ENV_FILE and no OPEN_AI_KEY/OPENAI_BASE_URL/ZORKAI_PROVIDER in the environment — local testing requires a working AI"
+  command -v dotnet >/dev/null || die "dotnet SDK not found (need .NET 10)"
+}
+
+# AI probe: a narrator-on command no engine handler covers must come back with generated text, and
+# the server log must show no AI_FAILURE. Proves the AI path is live, not just that the server booted.
+ai_probe() {
+  local label="$1" game="$2" port="$3" log="$PR_WORK_DIR/$1.log" url sid resp text
+  url="http://127.0.0.1:$port/$(endpoint_for "$game")"; sid="ai-probe-$label-$$"
+  curl -s -o /dev/null "$url?sessionId=$sid"
+  resp="$(curl -s -m 120 -H 'Content-Type: application/json' -X POST "$url" \
+    -d "{\"input\":\"sing a sea shanty to the ceiling\",\"sessionId\":\"$sid\",\"noGeneratedResponses\":false}")"
+  text="$(printf '%s' "$resp" | python3 -c 'import json,sys
+try: print((json.load(sys.stdin).get("response") or "").strip())
+except Exception: print("")')"
+  if grep -q "AI_FAILURE" "$log" || [ -z "$text" ] || [[ "$text" == *"has no effect on the game"* ]]; then
+    grep -m3 "AI_FAILURE" "$log" || true
+    die "$label: AI probe FAILED — the AI is not working; check the AI settings in $ZORKAI_ENV_FILE (log $log)"
   fi
-  command -v dotnet >/dev/null || die "dotnet SDK not found (need .NET 10; on Ubuntu: apt-get install -y dotnet-sdk-10.0)"
+  echo "   AI probe ok: ${text:0:100}"
 }
 
 # start <label> <worktree> <game> <port>
@@ -59,39 +82,28 @@ start() {
   echo "== building $label ($proj)"
   dotnet build "$wt/$proj" -c Release --nologo -v q >"$log.build" 2>&1 || { tail -30 "$log.build"; die "build failed for $label"; }
   echo "== starting $label on :$port"
-  ( cd "$wt" && ZORKAI_SELF_HOSTED=true ZORKAI_SAVE_DIR="$data" \
+  # .env is sourced inside this subshell only; the server inherits it, nothing else sees it.
+  ( cd "$wt" && if [ -f "$ZORKAI_ENV_FILE" ]; then set -a && . "$ZORKAI_ENV_FILE" && set +a; fi && \
+      ZORKAI_SELF_HOSTED=true ZORKAI_SAVE_DIR="$data" \
       ASPNETCORE_URLS="http://127.0.0.1:$port" ASPNETCORE_ENVIRONMENT=Production \
-      nohup dotnet run --no-build -c Release --project "$proj" >"$log" 2>&1 & echo $! >"$PR_WORK_DIR/$label.pid" )
+      nohup dotnet run --no-build -c Release --project "$proj" </dev/null >"$log" 2>&1 & echo $! >"$PR_WORK_DIR/$label.pid" ) >/dev/null 2>&1
   local pid; pid="$(cat "$PR_WORK_DIR/$label.pid")"
   for _ in $(seq 1 60); do
     kill -0 "$pid" 2>/dev/null || { tail -30 "$log"; die "$label exited during startup (log $log)"; }
-    curl -s -o /dev/null "http://127.0.0.1:$port/" 2>/dev/null && { echo "   up: http://127.0.0.1:$port/$(endpoint_for "$game")  (log $log)"; return 0; }
+    curl -s -o /dev/null "http://127.0.0.1:$port/" 2>/dev/null && {
+      echo "   up: http://127.0.0.1:$port/$(endpoint_for "$game")  (log $log)"
+      ai_probe "$label" "$game" "$port"; return 0; }
     sleep 2
   done
   tail -30 "$log"; die "$label did not come up on :$port"
-}
-
-ai_note() {
-  if [ "${OPENAI_BASE_URL:-}" = "http://127.0.0.1:9/v1" ]; then
-    echo "AI: NONE (--no-ai) — only engine-native commands work; AI-parsed commands come back empty (AI_FAILURE in the log)"
-  elif [ -n "${OPENAI_BASE_URL:-}" ] || { [ -n "${ZORKAI_PROVIDER:-}" ] && [ "${ZORKAI_PROVIDER,,}" != openai ]; }; then
-    echo "AI: OpenAI-compatible server ${OPENAI_BASE_URL:-<$ZORKAI_PROVIDER default>} model=${OPENAI_MODEL:-<hardcoded ids>} (NOT prod parity)"
-  elif [ -n "${OPEN_AI_KEY:-}" ]; then
-    echo "AI: real OpenAI API (prod parity)"
-  fi
 }
 
 cmd_up() {
   local pr="${1:-}" game="${2:-}"; shift 2 || true
   [[ "$pr" =~ ^[0-9]+$ ]] || die "usage: $0 up <PR> <game> [--base] [--merge]"
   project_for "$game" >/dev/null
-  local base=0 ref="head" noai=0
-  for a in "$@"; do case "$a" in --base) base=1;; --merge) ref="merge";; --no-ai) noai=1;; *) die "unknown flag $a";; esac; done
-  if [ "$noai" = 1 ]; then
-    export OPENAI_BASE_URL="http://127.0.0.1:9/v1"; unset OPENAI_MODEL ZORKAI_PROVIDER
-  elif [ -z "${OPEN_AI_KEY:-}${OPENAI_BASE_URL:-}${ZORKAI_PROVIDER:-}" ]; then
-    die "no AI endpoint: set OPEN_AI_KEY (real OpenAI, prod parity) or OPENAI_BASE_URL/ZORKAI_PROVIDER (+OPENAI_MODEL), or pass --no-ai for engine-only"
-  fi
+  local base=0 ref="head"
+  for a in "$@"; do case "$a" in --base) base=1;; --merge) ref="merge";; *) die "unknown flag $a";; esac; done
   ensure_repo; mkdir -p "$PR_WORK_DIR"
 
   echo "== fetching PR #$pr ($ref) and origin/main"
@@ -119,10 +131,9 @@ cmd_up() {
   fi
 
   echo
-  ai_note
   echo "export AB_TARGET_SHA=pr$pr-$sha"
-  echo "PR:       AB_LOCAL_URL=http://127.0.0.1:$port   (default for --target local)"
-  [ "$base" = 1 ] && echo "baseline: AB_LOCAL_URL=http://127.0.0.1:$((port + 100))"
+  echo "PR:       export AB_LOCAL_URL=http://127.0.0.1:$port"
+  [ "$base" = 1 ] && echo "baseline: export AB_LOCAL_URL=http://127.0.0.1:$((port + 100))"
   return 0
 }
 
