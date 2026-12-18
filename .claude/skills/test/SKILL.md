@@ -246,11 +246,17 @@ head**, not prod. There's no deploy to verify; instead you stand the PR up yours
   - **User's machine (normal case):** ZorkAI's gitignored repo-root `.env`
     (`$ZORKAI_DIR/.env`). Worktrees don't carry gitignored files, so the script sources
     it from the main checkout **only inside the subshell that launches each server**.
-  - **Cloud session:** no `.env`; the environment's saved settings supply it — env var
-    `OPEN_AI_KEY=placeholder` plus a **network secret** for host `api.openai.com`
-    holding the real key (the proxy injects it; the value never enters the container).
-    The SDK also needs installing per session (`apt-get install -y dotnet-sdk-10.0`, or
-    an environment setup script).
+  - **Cloud session:** no `.env`; the cloud environment's saved settings supply it
+    (the `AdventureBreaker` environment, whose setup script installs .NET 10). Either:
+    - env var `OPEN_AI_KEY` holding the real key (plain text, readable in-session), or
+    - env var `OPEN_AI_KEY=placeholder` plus a **network secret** for host
+      `api.openai.com` holding the real key (the proxy injects it; the value never
+      enters the container).
+    Not both: a saved network secret **overwrites** the `Authorization` header on every
+    request to `api.openai.com`, so a stale secret beats a correct env var. Env vars are
+    read at session start — a change needs a new session. Quick check (no key printed):
+    `curl -s -H "Authorization: Bearer ${OPEN_AI_KEY}" https://api.openai.com/v1/models`
+    must list models, not `invalid_api_key`.
 - **.NET 10 SDK** (`dotnet --version`) and a ZorkAI checkout (`ZORKAI_DIR`, default
   `../ZorkAI`).
 
