@@ -1,17 +1,18 @@
 ---
 name: test
 description: >-
-  Verify a shipped ZorkAI release in production. Given a release number (a tag like
-  1.6.5), look up its GitHub release notes (the merged PRs / fixes), confirm the
-  release actually deployed to prod, then smoke-test each shipped fix and feature LIVE
-  through the AdventureBreaker harness — driving the walkthrough spine to each affected
-  area and asserting the fixed behavior a real player would see. Reports a pass/fail
-  matrix; if a shipped fix regressed (doesn't work in prod), surfaces it and, on user
-  confirm, files a GitHub issue and records it. Invoke as `/test 1.6.5` (or `/test` for
-  the latest release).
+  Verify ZorkAI changes by playing them. Two modes. RELEASE (`/test 1.6.5`, or `/test`
+  for the latest): look up the release notes (the merged PRs / fixes), confirm the
+  release deployed to prod, then smoke-test each shipped fix LIVE in production through
+  the AdventureBreaker harness. PR (`/test PR 603`): check an unmerged ZorkAI pull
+  request out into a worktree, build and run its backend LOCALLY (self-hosted, with a
+  working AI — mandatory), read what the PR changes, and play-test those changes
+  through the harness against the local build, with an origin/main baseline for
+  before/after. Both report a pass/fail matrix; a broken fix is surfaced (release: filed
+  as a regression on confirm; PR: reported back for the PR).
 ---
 
-# test {release} — verify a shipped release in production
+# test {release} | test PR {N} — verify ZorkAI changes by playing them
 
 You verify that a ZorkAI **release** is actually live and that the fixes/features it
 shipped work in **production**. Same harness, navigation, and discipline as `/play`,
@@ -19,8 +20,11 @@ but the goal is **confirmation**, not discovery: walk the release's changelog an
 each item in prod. The valuable output is a clean pass/fail matrix — and a **loud flag**
 if any shipped fix did not actually take in prod (a regression that escaped).
 
-`$ARGUMENTS` = the release number / tag, e.g. `1.6.5`. If omitted, use the **latest**
-release.
+`$ARGUMENTS`:
+- `PR <N>` / `pr <N>` / `#<N>` → **PR mode**: skip to [PR mode](#pr-mode--test-pr-n-unmerged-pr-local-build)
+  at the end of this file. Everything below up to it is **release mode**.
+- a release number / tag, e.g. `1.6.5` → release mode. If omitted, use the **latest**
+  release.
 
 ## Prerequisites (check these first)
 
@@ -223,6 +227,102 @@ merge) conflicts, it's almost always the append-only ledger files — resolve pe
 **Repos:** issues → `arsindelve/zorkai`; ledger commits → AdventureBreaker `main`,
 landed immediately via a short-lived branch + self-merged PR (`main` is
 branch-protected — no raw `git push` to it).
+
+## PR mode — `/test PR <N>` (unmerged PR, local build)
+
+Same goal and discipline as release mode — learn the **expected** behavior white-box,
+confirm it **black-box** through the harness — but against a **local build of the PR's
+head**, not prod. There's no deploy to verify; instead you stand the PR up yourself.
+
+### Hard requirements
+- **A working AI. Non-negotiable.** The parser is load-bearing: without an AI the engine
+  only handles movement/look/wait and everything else comes back empty — that is not the
+  game under test. `tools/zorkai-pr.sh up` enforces this with a live AI probe (a
+  narrator-on command must return generated text and the log must show no `AI_FAILURE`);
+  if `up` fails the probe, **stop and tell the user** — never test without AI, never
+  mark items ✅ from an AI-less run.
+- **Where the AI config comes from** (the script handles both; never read, print, copy
+  or commit it yourself):
+  - **User's machine (normal case):** ZorkAI's gitignored repo-root `.env`
+    (`$ZORKAI_DIR/.env`). Worktrees don't carry gitignored files, so the script sources
+    it from the main checkout **only inside the subshell that launches each server**.
+  - **Cloud session:** no `.env`; the cloud environment's saved settings supply it
+    (the `AdventureBreaker` environment, whose setup script installs .NET 10). Either:
+    - env var `OPEN_AI_KEY` holding the real key (plain text, readable in-session), or
+    - env var `OPEN_AI_KEY=placeholder` plus a **network secret** for host
+      `api.openai.com` holding the real key (the proxy injects it; the value never
+      enters the container).
+    Not both: a saved network secret **overwrites** the `Authorization` header on every
+    request to `api.openai.com`, so a stale secret beats a correct env var. Env vars are
+    read at session start — a change needs a new session. Quick check (no key printed):
+    `curl -s -H "Authorization: Bearer ${OPEN_AI_KEY}" https://api.openai.com/v1/models`
+    must list models, not `invalid_api_key`.
+- **.NET 10 SDK** (`dotnet --version`) and a ZorkAI checkout (`ZORKAI_DIR`, default
+  `../ZorkAI`).
+
+### 1. Learn what the PR changes (white-box)
+- PR title/body/linked issue: GitHub MCP `pull_request_read` (owner `arsindelve`, repo
+  `zorkai`) or, on the user's machine, `gh pr view <N> --repo arsindelve/zorkai`. The
+  body usually has the repro + expected output; the linked issue has the original bug.
+- The code: `up` prints the diffstat vs the merge-base; read the full diff in the
+  worktree (`git -C "$PR_WORK_DIR/pr-<N>" diff origin/main...HEAD`). The PR's **new
+  tests** are the best spec — their inputs and asserted strings are exactly what to
+  replay through the harness.
+- **Classify** each change exactly as in release-mode step 1: gameplay-testable → test
+  plan; not testable via play (TTS/`/narrate` audio, infra, refactors, model swaps) →
+  ➖ with a one-line reason.
+
+### 2. Stand it up
+```bash
+cd /home/user/AdventureBreaker            # or wherever AdventureBreaker lives
+tools/zorkai-pr.sh up <N> <game> --base   # game: zork | planetfall | stationfall
+```
+- Fetches `refs/pull/<N>/head` (works for any PR, open or closed; `--merge` tests
+  GitHub's merge ref instead), creates a worktree at `$PR_WORK_DIR/pr-<N>`, builds that
+  game's backend (`Lambda` / `Planetfall-Lambda` / `Stationfall-Lambda`), runs it
+  self-hosted (file-backed saves, no AWS), and AI-probes it.
+- `--base` does the same for `origin/main` → **before/after** on demand. Always use it
+  when the PR is a fix: show the bug on base and the fix on the PR.
+- Ports: PR = compose port **+100** (zork 5200, planetfall 5201, stationfall 5203);
+  baseline = **+200** (5300/5301/5303) — the user's 24/7 compose containers keep
+  5100–5103. `up` prints the exact `AB_LOCAL_URL` / `AB_TARGET_SHA` exports.
+- A PR touching several games: run `up` per game (one server per game per PR).
+- Build failure = a finding about the PR itself; report it (with the build error) and stop.
+
+### 3. Test (black-box, harness)
+```bash
+export AB_RUNS_DIR=<scratch>/runs AB_COVERAGE_DIR=<scratch>/coverage   # NEVER the committed ledger
+export AB_TARGET_SHA=pr<N>-<sha>                                        # from `up`
+export AB_LOCAL_URL=http://127.0.0.1:5201                               # PR (5301 = baseline)
+python3 -m adventurebreaker.harness new --game <game> --target local
+python3 -m adventurebreaker.harness spine-run --count <N>
+python3 -m adventurebreaker.harness play  "<repro>"
+python3 -m adventurebreaker.harness quiet "<repro>"
+```
+- **Isolate the ledger:** unmerged code must never land in `coverage/` (it's the prod
+  record). `AB_COVERAGE_DIR` pointed at scratch keeps journal/findings out of the repo;
+  check `git status` shows nothing under `coverage/` afterwards.
+- For before/after, run the identical sequence with `AB_LOCAL_URL` on the baseline port
+  (a separate `new` run per server; runs remember their target but `AB_LOCAL_URL` is read
+  per command, so keep it exported to match the run you're driving).
+- Everything else from release-mode step 4 applies: spine-desync trap, god-mode setup
+  rules, `play` vs `quiet`, save/restore forking.
+- Also probe the **edges** of the change (`_reference.md` §2) — a PR is the cheapest
+  moment to catch a bad fix. If the AI is not OpenAI (e.g. an Ollama model via
+  `OPENAI_BASE_URL`), treat narrator/parser oddities as possibly model-induced — A/B them
+  against the baseline running the same model before blaming the PR.
+- The server logs are `$PR_WORK_DIR/pr-<N>.log` / `base-<N>.log` — check them for
+  exceptions/`AI_FAILURE` when a response looks wrong.
+
+### 4. Report, then tear down
+- Matrix: each PR change → ✅ works / ❌ broken / ➖ not gameplay-testable, with the local
+  response as evidence and the baseline response beside it where you ran before/after.
+  Lead with any ❌. Say which game(s), the PR head SHA, and which AI it ran against.
+- A ❌ is feedback on the **PR**, not a prod bug: report it to the user with repro +
+  `file:line`. Don't file a zorkai issue or comment on the PR unless the user asks; no
+  `finding`/ledger entry (the code isn't shipped).
+- `tools/zorkai-pr.sh down <N>` — stops both servers and removes the worktrees
+  (`status` lists what's running). Don't leave servers up.
 
 ## Gotchas (same hazards as `/play`)
 

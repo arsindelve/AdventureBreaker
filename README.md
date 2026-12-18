@@ -116,7 +116,7 @@ python3 -m adventurebreaker.harness frontier --game planetfall --top 25
 python3 -m adventurebreaker.harness roll-up
 ```
 
-Target a local backend during development with `--target local`.
+Target a local backend during development with `--target local` (ZorkAI's compose ports: Zork 5100, Planetfall 5101, Stationfall 5103; override with `AB_LOCAL_URL`). To play-test an unmerged ZorkAI pull request, `tools/zorkai-pr.sh up <PR> <game> --base` builds and runs the PR (plus an `origin/main` baseline) locally with a working AI; the `/test PR <N>` skill drives the whole flow.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the full CLI reference and the day-to-day workflow.
 

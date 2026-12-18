@@ -6,13 +6,15 @@ max/target score facts used by the oracles.
 """
 from __future__ import annotations
 
+import os
+
 GAME_BACKENDS = {
     "zork": {
         "name": "Zork I",
         "endpoint": "/ZorkOne",
         "targets": {
             "prod": "https://bxqzfka0hc.execute-api.us-east-1.amazonaws.com/Prod",
-            "local": "http://localhost:5000",
+            "local": "http://localhost:5100",
         },
         "max_score": 350,
         "target_score": 350,
@@ -23,7 +25,7 @@ GAME_BACKENDS = {
         "endpoint": "/Planetfall",
         "targets": {
             "prod": "https://6kvs9n5pj4.execute-api.us-east-1.amazonaws.com/Prod",
-            "local": "http://localhost:5000",
+            "local": "http://localhost:5101",
         },
         "max_score": 80,
         "target_score": 80,
@@ -34,7 +36,7 @@ GAME_BACKENDS = {
         "endpoint": "/Stationfall",
         "targets": {
             "prod": "https://nb02cdh8eh.execute-api.us-east-1.amazonaws.com/Prod",
-            "local": "http://localhost:5000",
+            "local": "http://localhost:5103",
         },
         "max_score": 80,
         "target_score": 80,
@@ -49,7 +51,11 @@ def resolve(game: str, target: str = "prod"):
     cfg = GAME_BACKENDS[game]
     if target not in cfg["targets"]:
         raise ValueError(f"Unknown target {target!r}; choose from {list(cfg['targets'])}")
-    base = cfg["targets"][target].rstrip("/")
+    base = cfg["targets"][target]
+    # AB_LOCAL_URL overrides the local base URL (e.g. a PR backend on a non-default port).
+    if target == "local" and os.environ.get("AB_LOCAL_URL"):
+        base = os.environ["AB_LOCAL_URL"]
+    base = base.rstrip("/")
     return {
         "game": game,
         "name": cfg["name"],
