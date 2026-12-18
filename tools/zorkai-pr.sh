@@ -2,6 +2,7 @@
 # Run a ZorkAI pull request's backend locally so the AdventureBreaker harness can play it.
 #
 #   tools/zorkai-pr.sh up   <PR> <game> [--base] [--merge]   # worktree + build + start (+ main baseline)
+#                                                            # --merge: the PR merged locally onto fresh origin/main
 #   tools/zorkai-pr.sh down <PR>                             # stop servers, remove worktrees
 #   tools/zorkai-pr.sh status
 #
@@ -102,17 +103,29 @@ cmd_up() {
   local pr="${1:-}" game="${2:-}"; shift 2 || true
   [[ "$pr" =~ ^[0-9]+$ ]] || die "usage: $0 up <PR> <game> [--base] [--merge]"
   project_for "$game" >/dev/null
-  local base=0 ref="head"
-  for a in "$@"; do case "$a" in --base) base=1;; --merge) ref="merge";; *) die "unknown flag $a";; esac; done
+  local base=0 merge=0
+  for a in "$@"; do case "$a" in --base) base=1;; --merge) merge=1;; *) die "unknown flag $a";; esac; done
   ensure_repo; mkdir -p "$PR_WORK_DIR"
 
-  echo "== fetching PR #$pr ($ref) and origin/main"
-  git -C "$ZORKAI_DIR" fetch --depth 200 origin main "+refs/pull/$pr/$ref:refs/heads/pr-$pr" \
-    || die "could not fetch refs/pull/$pr/$ref (closed-unmergeable PRs have no merge ref; try without --merge)"
+  echo "== fetching PR #$pr head and origin/main"
+  git -C "$ZORKAI_DIR" fetch --depth 200 origin main "+refs/pull/$pr/head:refs/heads/pr-$pr" \
+    || die "could not fetch refs/pull/$pr/head"
 
   local wt="$PR_WORK_DIR/pr-$pr"
   git -C "$ZORKAI_DIR" worktree remove --force "$wt" 2>/dev/null || true
-  git -C "$ZORKAI_DIR" worktree add --force --detach "$wt" "pr-$pr" >/dev/null
+  if [ "$merge" = 1 ]; then
+    # Merge locally onto the origin/main just fetched. GitHub's refs/pull/N/merge is recomputed
+    # lazily and can still sit on an older main (PR #617: its merge ref predated #615 and so
+    # silently undid it), which would put changes that are not the PR's into the "after" build.
+    git -C "$ZORKAI_DIR" worktree add --force --detach "$wt" origin/main >/dev/null
+    git -C "$wt" -c user.name=zorkai-pr -c user.email=zorkai-pr@localhost -c commit.gpgsign=false \
+        merge --no-edit -q "pr-$pr" \
+      || { git -C "$wt" merge --abort 2>/dev/null || true
+           die "PR #$pr does not merge cleanly into origin/main (or the shallow fetch missed the merge base): test the head without --merge"; }
+    echo "   merged PR head $(git -C "$ZORKAI_DIR" rev-parse --short "pr-$pr") into origin/main $(git -C "$ZORKAI_DIR" rev-parse --short origin/main)"
+  else
+    git -C "$ZORKAI_DIR" worktree add --force --detach "$wt" "pr-$pr" >/dev/null
+  fi
   local sha mb; sha="$(git -C "$wt" rev-parse --short HEAD)"
   mb="$(git -C "$ZORKAI_DIR" merge-base origin/main "pr-$pr" 2>/dev/null || echo origin/main)"
   echo "   PR #$pr @ $sha  (worktree $wt)"
