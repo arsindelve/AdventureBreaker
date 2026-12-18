@@ -1,6 +1,6 @@
 # AdventureBreaker durable findings
 
-_Generated 2026-12-18T14:06:44Z · 128 finding(s)_
+_Generated 2026-12-18T14:25:18Z · 129 finding(s)_
 
 ## AB-047 [CRITICAL] Planetfall prod: session fully resets (moves/inventory/time revert to near-initial) after ~14 consecutive wait/idle commands  · _open_
 
@@ -498,6 +498,13 @@ PR #573's player-facing table promises 'enter door' in the Planetfall Elevator L
 - command: `enter door`
 
 PR #582 (fix for the issue AdventureBreaker filed as zorkai#580) is LIVE and genuinely effective: the 2.11.0 symptom 'You cannot go that way.' is now GONE, 0/14, and the decisive single-door case is a clean 5/5 - 'enter door' in the Upper Elevator walks through, where 2.11.0 refused 3/3. But the headline row is still nondeterministic: in the two-door Elevator Lobby the promised 'Do you mean...' question appears only 7/14. The other 7 split three ways: 4 SILENTLY TRAVERSE to the Upper Elevator - the exact behaviour issue #532 was filed to eliminate, and a wrong-door risk for a player who meant the lower elevator - 2 return 'You can't get there from here.' and 1 the no-handler sentinel. The 'You can't get there from here.' outcome matters for root cause: PR #582's own elimination table uses that message to RULE OUT the unresolved-direction hypothesis, so observing it in prod proves there is a second live parser shape where the direction does NOT resolve to In/Out and the command goes to destination navigation instead. #582's recovery only covers the shape where the direction resolves and the noun is dropped, so it cannot help that one. 'exit door' improved from 1/5 asking on 2.11.0 to 4/5 here. Suggest capturing the raw completions for 'enter door' across repeated prod turns - PR #581 shipped exactly the ParsedIntent/TerminalPath logging in the same release that would name each shape directly.
+
+## AB-129 [MEDIUM] Narrator ignores the #606 turn history: the no-effect prompt's 'no such object here' rule and no-meta stance override it; 'no' to the limerick still misses  · _filed#609_
+
+- game `planetfall` · area `Brig` · category `narrator-context` · target_sha `ab8008a`
+- command: `read the graffiti; no`
+
+History reaches the model (GameEngine.cs:1132-1139, :239, :813; tested in LoggingAndHistoryTests.cs:556-559 and OpenAIClientBehaviorTests.cs:54-55), but NullIntent -> ProcessNullIntent (GameEngine.cs:1058-1061) -> CommandHasNoEffectOperationRequest opens with 'no such object can be found here' for anything not in the room, treats input as an action, and ends with NoInventionGuard ('add no new information', Request.cs:10-13), at DeflectionTemperature 0.4. The history system message (ChatGPTClient.cs:69-79) is newest-first and unnumbered. The Secrets Manager prompt appears to wave off meta questions. Recall fails for player input, engine output and the narrator's own output alike, so the split is not input vs output.
 
 ## AB-001 [LOW] Narrator invents a paint-splattered broom not present in the room  · _fixed#234_
 

@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-18T14:06:51Z",
+  "generated": "2026-12-18T14:25:18Z",
   "target_sha": "ab8008a",
   "cells": {
     "planetfall|Course Control|other": {
@@ -193,10 +193,10 @@
       "game": "planetfall",
       "area": "Brig",
       "category": "other",
-      "count": 50,
+      "count": 51,
       "best_severity": "high",
-      "last_ts": "2026-07-26T02:06:48Z",
-      "last_target_sha": "b8dc239",
+      "last_ts": "2026-12-18T14:15:13Z",
+      "last_target_sha": "ab8008a",
       "last_result": "clean",
       "finding_ids": []
     },
@@ -204,10 +204,10 @@
       "game": "planetfall",
       "area": "Brig",
       "category": "examine-scenery",
-      "count": 4,
+      "count": 5,
       "best_severity": "clean",
-      "last_ts": "2026-07-23T15:10:18Z",
-      "last_target_sha": "e795f32",
+      "last_ts": "2026-12-18T14:14:16Z",
+      "last_target_sha": "ab8008a",
       "last_result": "clean",
       "finding_ids": []
     },
@@ -272,9 +272,9 @@
       "game": "planetfall",
       "area": "Deck Nine",
       "category": "movement",
-      "count": 2702,
+      "count": 2704,
       "best_severity": "medium",
-      "last_ts": "2026-12-18T05:01:13Z",
+      "last_ts": "2026-12-18T14:19:53Z",
       "last_target_sha": "ab8008a",
       "last_result": "clean",
       "finding_ids": []
@@ -701,10 +701,10 @@
       "game": "planetfall",
       "area": "Reactor Lobby",
       "category": "movement",
-      "count": 356,
+      "count": 360,
       "best_severity": "low",
-      "last_ts": "2026-07-28T00:24:05Z",
-      "last_target_sha": "unknown",
+      "last_ts": "2026-12-18T14:14:08Z",
+      "last_target_sha": "ab8008a",
       "last_result": "clean",
       "finding_ids": []
     },
@@ -712,10 +712,10 @@
       "game": "planetfall",
       "area": "Brig",
       "category": "movement",
-      "count": 248,
+      "count": 253,
       "best_severity": "low",
-      "last_ts": "2026-07-26T02:06:47Z",
-      "last_target_sha": "b8dc239",
+      "last_ts": "2026-12-18T14:15:21Z",
+      "last_target_sha": "ab8008a",
       "last_result": "clean",
       "finding_ids": []
     },
@@ -723,9 +723,9 @@
       "game": "planetfall",
       "area": "Deck Nine",
       "category": "other",
-      "count": 366,
+      "count": 368,
       "best_severity": "medium",
-      "last_ts": "2026-12-18T05:01:09Z",
+      "last_ts": "2026-12-18T14:19:49Z",
       "last_target_sha": "ab8008a",
       "last_result": "clean",
       "finding_ids": []
@@ -778,10 +778,10 @@
       "game": "planetfall",
       "area": "Deck Nine",
       "category": "examine-scenery",
-      "count": 90,
+      "count": 91,
       "best_severity": "medium",
-      "last_ts": "2026-11-03T20:36:27Z",
-      "last_target_sha": "unknown",
+      "last_ts": "2026-12-18T14:18:44Z",
+      "last_target_sha": "ab8008a",
       "last_result": "clean",
       "finding_ids": []
     },
@@ -3266,10 +3266,10 @@
       "game": "zork",
       "area": "West Of House",
       "category": "movement",
-      "count": 13,
+      "count": 15,
       "best_severity": "low",
-      "last_ts": "2026-10-08T18:47:32Z",
-      "last_target_sha": "unknown",
+      "last_ts": "2026-12-18T14:19:44Z",
+      "last_target_sha": "ab8008a",
       "last_result": "clean",
       "finding_ids": []
     },
@@ -3577,10 +3577,10 @@
       "game": "zork",
       "area": "West Of House",
       "category": "other",
-      "count": 26,
+      "count": 29,
       "best_severity": "clean",
-      "last_ts": "2026-10-08T18:53:30Z",
-      "last_target_sha": "unknown",
+      "last_ts": "2026-12-18T14:19:39Z",
+      "last_target_sha": "ab8008a",
       "last_result": "clean",
       "finding_ids": []
     },
@@ -8674,6 +8674,19 @@
       "last_result": "hit",
       "finding_ids": [
         "AB-128"
+      ]
+    },
+    "planetfall|Brig|narrator-context": {
+      "game": "planetfall",
+      "area": "Brig",
+      "category": "narrator-context",
+      "count": 1,
+      "best_severity": "medium",
+      "last_ts": "2026-12-18T14:25:18Z",
+      "last_target_sha": "ab8008a",
+      "last_result": "hit",
+      "finding_ids": [
+        "AB-129"
       ]
     }
   }
