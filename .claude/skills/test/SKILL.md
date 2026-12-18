@@ -277,8 +277,12 @@ head**, not prod. There's no deploy to verify; instead you stand the PR up yours
 cd /home/user/AdventureBreaker            # or wherever AdventureBreaker lives
 tools/zorkai-pr.sh up <N> <game> --base   # game: zork | planetfall | stationfall
 ```
-- Fetches `refs/pull/<N>/head` (works for any PR, open or closed; `--merge` tests
-  GitHub's merge ref instead), creates a worktree at `$PR_WORK_DIR/pr-<N>`, builds that
+- Fetches `refs/pull/<N>/head` (works for any PR, open or closed), creates a worktree at
+  `$PR_WORK_DIR/pr-<N>` (with `--merge`: fresh `origin/main` with the PR head merged into
+  it locally; don't use GitHub's `refs/pull/<N>/merge`, which is recomputed lazily and can
+  sit on an older `main`. On PR 617 it predated #615 and silently undid it in the "after"
+  build). Use `--merge` whenever `main` has moved past the PR's merge-base, so
+  before/after differ by the PR alone. Then it builds that
   game's backend (`Lambda` / `Planetfall-Lambda` / `Stationfall-Lambda`), runs it
   self-hosted (file-backed saves, no AWS), and AI-probes it.
 - `--base` does the same for `origin/main` → **before/after** on demand. Always use it
@@ -313,6 +317,26 @@ python3 -m adventurebreaker.harness quiet "<repro>"
   against the baseline running the same model before blaming the PR.
 - The server logs are `$PR_WORK_DIR/pr-<N>.log` / `base-<N>.log` — check them for
   exceptions/`AI_FAILURE` when a response looks wrong.
+
+### 3b. Web-client PRs (`zorkweb.client` / `planetfallweb.client` / `shared-web-types`)
+The harness speaks only the backend API, so a UI change is tested in a real browser
+against the same AI-backed local backends `up` starts:
+- `npm ci` at the worktree root (npm workspaces; `shared-web-types` is consumed as source).
+- Point each client's `config.json` `base_url` at the local backend
+  (`http://127.0.0.1:5201/Planetfall`, `…:5200/ZorkOne`; CORS allows any origin). This
+  is a throwaway worktree edit, never committed. Then `npm run build` (runs `tsc` too) and
+  `npx vite preview --port <p> --strictPort --host 127.0.0.1`, one port per client per build.
+- Drive it with Playwright (`require('playwright')`), not the clients' own specs: those
+  stub the API, and real game state changes layout (inventory/location badges, wrapped
+  button rows). The specs' `data-testid`s and helpers (`welcome-modal-close-button`,
+  `game-button` → Preferences) are the best selectors and the best spec of the change. A
+  baseline build may lack a test id the PR adds, so find elements another way there.
+- Screenshot every case main vs PR at `deviceScaleFactor: 2`, measure boxes in the page
+  (`getBoundingClientRect`, `elementFromPoint` for what a click would really hit), and
+  include the real-world window sizes the PR doesn't name (e.g. 1366×625 and 1536×730,
+  common laptop inner sizes) alongside the ones it does.
+- `down` doesn't know about preview servers or a second game's backend you started by
+  hand: stop those yourself.
 
 ### 4. Report, then tear down
 - Matrix: each PR change → ✅ works / ❌ broken / ➖ not gameplay-testable, with the local
