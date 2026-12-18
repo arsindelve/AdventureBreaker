@@ -1,6 +1,6 @@
 # AdventureBreaker coverage map
 
-_Generated 2026-12-18T14:06:51Z · target_sha `ab8008a`_
+_Generated 2026-12-18T14:25:18Z · target_sha `ab8008a`_
 
 Per-area category coverage (covered / total categories), worst severity seen, and the revision last tested against.
 
@@ -17,7 +17,7 @@ Per-area category coverage (covered / total categories), worst severity seen, an
 | Booth 1 | 5/16 | clean | `b8dc239` | - |
 | Booth 2 | 6/16 | low | `unknown` | - |
 | Booth 3 | 4/16 | low | `unknown` | - |
-| Brig | 6/16 | high | `e795f32` | - |
+| Brig | 7/16 | high | `ab8008a` | AB-129 |
 | Computer Room | 6/16 | low | `unknown` | - |
 | Conference Room | 4/16 | clean | `b8dc239` | - |
 | Corridor Junction | 4/16 | low | `unknown` | - |
