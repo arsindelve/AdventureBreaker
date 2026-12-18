@@ -1,6 +1,6 @@
 # AdventureBreaker durable findings
 
-_Generated 2026-11-03T20:33:21Z · 123 finding(s)_
+_Generated 2026-12-18T14:06:44Z · 128 finding(s)_
 
 ## AB-047 [CRITICAL] Planetfall prod: session fully resets (moves/inventory/time revert to near-initial) after ~14 consecutive wait/idle commands  · _open_
 
@@ -764,6 +764,20 @@ PR #534's player-facing table promises that in the Elevator Lobby 'enter door' (
 
 PR #579 claims take/get/grab/pick up/hold/acquire/snatch/carry all return the same authored scenery reason. In prod 2.12.0 the exact string 'pick up house' returns the no-handler sentinel 5/5 deterministically, while every sibling verb on the same noun returns the authored refusal. The verb is not the problem and the noun is not the problem: 'pick up boards' works 2/2 in the same room, 'pick up mailbox' works on the real item at West of House, and adding an adjective repairs it - 'pick up colonial' and 'pick up colonial house' both return the authored refusal. So only the exact two-word-verb plus bare-noun pairing misroutes. Same class as issue #580: the PR's guard tests drive TakeIntent with the noun set directly, so a live-parser shape mismatch for one phrasing is invisible to the suite. Worth a raw completion capture before any engine change.
 
+## AB-124 [LOW] Planetfall: the GET intro shows a chronometer time that is never saved, so the first move can turn the clock backwards  · _filed#608_
+
+- game `planetfall` · area `Deck Nine` · category `get-post-parity` · target_sha `ab8008a`
+- command: `GET /Planetfall?sessionId=<new> then POST wait`
+
+Chronometer() rolls Random.Next(4500,4700) on every engine build (Chronometer.cs:44-47). GET Index on a new session returns that engine's time but never calls WriteSession (PlanetfallController.cs:161-173); the first POST builds another engine with a new roll and saves that one (:85-100). The /hint action already saves the opening state for a turn-zero player (:57-72). The original seeds INTERNAL-MOVES once in GO (misc.zil:84-89) and only adds after that (misc.zil:248). The live planetfall.ai status bar shows time, so new players see a fake value. Pre-existing, found during the 3.2.1 smoke test.
+
+## AB-127 [LOW] 'climb down' from Up A Tree prints the jump line instead of a plain descent  · _open_
+
+- game `zork` · area `Up A Tree` · category `movement` · target_sha `ab8008a`
+- command: `climb down`
+
+UpATree.cs:117-121 lists 'climb down' in descentPhrases next to jump/leap, so it prints 'In a feat of unaccustomed daring, you manage to land on your feet without killing yourself.' before the Forest Path description. In the original, CLIMB DOWN is V-CLIMB-DOWN -> V-CLIMB-UP P?DOWN, a plain walk down (gverbs.zil:279); that line is only in V-LEAP's UP-A-TREE branch (gverbs.zil:832-837). Pre-existing, found during the 3.2.1 smoke test. Ledger only (user's choice), not filed.
+
 ## AB-016 [INFO] UNREPRODUCED: harness session showed moves reset 11->0 (Deck Nine) after 'drop brush'  · _open_
 
 - game `planetfall` · area `Gangway / session-state durability (prod)` · category `other` · target_sha `unknown`
@@ -833,3 +847,24 @@ All five sub-cases of PR #572 confirmed live on prod 2.11.0. (1) Flask dropped i
 - command: `take house`
 
 Zork I North of House. Before (per PR): 'get house' answered but 'take house' fell through to the narrator. On prod 2.12.0 both phrasings return the authored refusal, and the verb family agrees: take/get/grab/hold/acquire/snatch all give 'You can't take a house with you.' and take/get/pick up boards all give 'The boards won't budge.' Narrator-ON gives the same static string. Planetfall-side scenery was NOT independently exercised (covered only by the PR's own sweep test). Note: 'take house' at WEST of House still returns the sentinel, but that room declares no Scenery at all - a pre-existing content gap, not a #579 regression.
+
+## AB-125 [INFO] 'walk to the window' at Behind House (open) moves you into the Kitchen; #604's walk-to guard is bypassed by the goto shape  · _open_
+
+- game `zork` · area `Behind House` · category `parser-routing` · target_sha `ab8008a`
+- command: `walk to the window`
+
+Prod 3.2.1, 5/5 from a verified Behind House checkpoint (also 'walk to the kitchen window', 'go to the window'). With the window closed it answers 'The kitchen window is closed.', which shows it's the goto/DestinationNavigation path (#602 made the window a goto destination), not KitchenWindow's act-walk branch, where #604 put the walk-to guard. 'step toward the window' and 'approach the window' correctly stay put. The original answers V-WALK-TO 'It's here!' (gsyntax.zil:538, gverbs.zil:1586-1592). The user ruled it NOT a regression (moving in is acceptable) - logged as info, not filed.
+
+## AB-126 [INFO] 'look in the window' returns the examine text, not the far-side view; NormalizeLookAt rewrites it before the parser  · _open_
+
+- game `zork` · area `Behind House` · category `parser-preposition` · target_sha `ab8008a`
+- command: `look in the window`
+
+Prod 3.2.1, 3/3 (also 'look inside the window'): 'The kitchen window is open, but I can't tell what's beyond it.' GameEngine.NormalizeLookAt (#396) rewrites 'look in X' to 'examine X' before parsing, so KitchenWindow's look branch never runs. #602's LookingThroughTheWindow 'look in' case passes only because the mocked IAIParser ignores its input. The original's LOOK IN = V-LOOK-INSIDE (gsyntax.zil:306) is answered by KITCHEN-WINDOW-F (1actions.zil:257-262); EXAMINE skips it (gverbs.zil:626-628). 'look through/out of the window' work. The user ruled it NOT a regression - logged as info, not filed.
+
+## AB-128 [INFO] 3.2.1 verified in prod: #607 shipped the web clients; the 3.2.0 bundle (#598-#606) passes, 0 regressions  · _open_
+
+- game `zork` · area `Behind House` · category `release-verification` · target_sha `ab8008a`
+- command: `enter the house`
+
+3.2.1 = one commit, #607 (deploy fix). 3.1.0 and 3.2.0 deploys had pushed the Lambdas but failed at Build Front End Zork (hints_enabled TS2339), so the backends were on 3.2.0 while the web clients sat on 3.0.0. Deploy run 50226948905 (release, success) synced both clients: newzork.ai and planetfall.ai bundles carry version 3.2.1, the prod base_url and hints_enabled=false, Last-Modified 04:49Z. Verified live: #602/#604 window: 12 entry phrasings reach the Kitchen, 6 exit phrasings leave, 5 phrasings with the window closed answer 'The kitchen window is closed.', look through/out of works both sides, 'climb out of the window' outside and 'walk around' stay put, 'go into the house' inside answers 'You're already in the house.', Clearing 'go to the forest' reaches Forest Path, 'climb tree' goes up. #605: close it after going through the window closes the window (not a carried open sack), both directions; drop it after a move by room name (+look/+inventory) drops the carried item, 3/3. #606: narrator recalls a token from two turns back across separate web requests, Zork and Planetfall. #600: 'tell me about my location' is a Look; 0/20 narrator replies have curly quotes (8 with quotes); gpt-5.4 voice. #598/#601: narrationToken on GET and POST in both games; /narrate returns 403 for no/forged/tampered/arbitrary/wrong-room; a valid Zork call returns 200 audio/mpeg (14.6 KB MP3). Not gameplay-testable: #599 (model list, CI check, alarms). Not exercised: the narrator-voice UI toggle and Safari unlock (browser only); climb in the boat/out of bed (#604); praying at the altar forgets the left object (#605). Info AB-125/AB-126 (walk to / look in window; user ruled not regressions).

@@ -1,6 +1,6 @@
 # AdventureBreaker coverage map
 
-_Generated 2026-11-03T20:39:48Z · target_sha `unknown`_
+_Generated 2026-12-18T14:06:51Z · target_sha `ab8008a`_
 
 Per-area category coverage (covered / total categories), worst severity seen, and the revision last tested against.
 
@@ -25,7 +25,7 @@ Per-area category coverage (covered / total categories), worst severity seen, an
 | Courtyard | 3/16 | clean | `b8dc239` | - |
 | Crag | 3/16 | clean | `unknown` | - |
 | Deck Eight | 3/16 | low | `b8dc239` | - |
-| Deck Nine | 6/16 | medium | `unknown` | - |
+| Deck Nine | 7/16 | medium | `ab8008a` | AB-124 |
 | Dorm Corridor | 2/16 | clean | `unknown` | - |
 | Elevator Lobby | 5/16 | medium | `0772234` | AB-108, AB-119, AB-122 |
 | Escalator | 1/16 | clean | `3aa201c` | - |
@@ -99,7 +99,7 @@ Per-area category coverage (covered / total categories), worst severity seen, an
 | Atlantis Room | 0/16 | clean | `-` | - |  ⬅ untouched
 | Attic | 3/16 | low | `unknown` | - |
 | Bat Room | 7/16 | medium | `6d85ba6` | AB-042, AB-043 |
-| Behind House | 6/16 | medium | `unknown` | - |
+| Behind House | 10/16 | medium | `ab8008a` | AB-125, AB-126, AB-128 |
 | Canyon Bottom | 1/16 | clean | `6d85ba6` | - |
 | Canyon View | 5/16 | low | `unknown` | - |
 | Cave | 1/16 | high | `6d85ba6` | - |
@@ -120,7 +120,7 @@ Per-area category coverage (covered / total categories), worst severity seen, an
 | Engravings Cave | 1/16 | clean | `6d85ba6` | - |
 | Entrance to Hades | 5/16 | high | `6d85ba6` | - |
 | Gallery | 2/16 | clean | `6d85ba6` | - |
-| Kitchen | 7/16 | low | `6d85ba6` | - |
+| Kitchen | 7/16 | low | `ab8008a` | - |
 | Land of the Dead | 0/16 | clean | `-` | - |  ⬅ untouched
 | Living Room | 6/16 | low | `unknown` | - |
 | Loud Room | 1/16 | high | `6d85ba6` | - |
@@ -144,7 +144,7 @@ Per-area category coverage (covered / total categories), worst severity seen, an
 | The Troll Room | 3/16 | medium | `6d85ba6` | - |
 | Torch Room | 1/16 | clean | `6d85ba6` | - |
 | Twisting Passage | 0/16 | clean | `-` | - |  ⬅ untouched
-| Up A Tree | 4/16 | low | `unknown` | - |
+| Up A Tree | 5/16 | low | `ab8008a` | AB-127 |
 | West Of House | 7/16 | low | `unknown` | - |
 | White Cliffs Beach | 3/16 | low | `6d85ba6` | - |
 | Winding Stair | 0/16 | clean | `-` | - |  ⬅ untouched
