@@ -286,8 +286,35 @@ tools/zorkai-pr.sh up <N> <game> --base   # game: zork | planetfall | stationfal
 - Ports: PR = compose port **+100** (zork 5200, planetfall 5201, stationfall 5203);
   baseline = **+200** (5300/5301/5303) — the user's 24/7 compose containers keep
   5100–5103. `up` prints the exact `AB_LOCAL_URL` / `AB_TARGET_SHA` exports.
-- A PR touching several games: run `up` per game (one server per game per PR).
+- A PR touching several games: run `up` per game (one server per game per PR). The games
+  share the PR's worktree (a later `up` reuses it), and each server has its own
+  `pr-<N>-<game>` pid, log and save data.
 - Build failure = a finding about the PR itself; report it (with the build error) and stop.
+
+### 2b. Web-client PRs (`*web.client/`, `shared-web-types/`)
+The harness talks to the backend over HTTP, so it can't see a change that is only in the
+web clients. Test those in a browser instead, against the local backend from step 2:
+- In the PR worktree: `npm ci --legacy-peer-deps` at the root (it's a workspace), then
+  each client's `npx jest` and `npx tsc --noEmit`. The Playwright suites pin
+  `@playwright/test` 1.59.x, which doesn't match the preinstalled browser. Run them through
+  a local wrapper config that sets
+  `use.launchOptions.executablePath: '/opt/pw-browsers/chromium'`. Run them one at a time:
+  both clients' `webServer` is Vite on 5173, and `reuseExistingServer` would run one
+  client's tests against the other client's page.
+- To play it yourself: set the client's `config.json` `base_url` to the local backend
+  (`http://localhost:5200/ZorkOne`, `http://localhost:5201/Planetfall`). Only the scratch
+  worktree's copy changes. Start `npx vite --port <p> --strictPort` per client, and use a
+  baseline worktree at the merge-base for before/after. Then drive it with the global
+  `playwright` (`NODE_PATH=$(npm root -g)`) as a player would.
+- Block analytics with `page.route(/mixpanel\.com/, …)`. A bare `/mixpanel/` also matches
+  Vite's `node_modules/.vite/deps/mixpanel-browser.js`, and the app renders a blank page.
+- Self-hosted mode has no TTS client, so responses carry no `narrationToken` and the
+  narrator stays silent. To check that the client would speak, add a token to the game
+  responses (`page.route` + `route.fetch()`) and answer `/narrate` with 204. Actual audio
+  is ➖. Room artwork comes from `zorkai-assets.s3…/locations/`; answer those requests with
+  a stub image so the plate renders.
+- Check layout claims at real laptop viewport heights too, not only 1280×900: about
+  657 (1366×768), 730 (1536×864) and 789 (MacBook Air 1440×900).
 
 ### 3. Test (black-box, harness)
 ```bash
@@ -311,7 +338,7 @@ python3 -m adventurebreaker.harness quiet "<repro>"
   moment to catch a bad fix. If the AI is not OpenAI (e.g. an Ollama model via
   `OPENAI_BASE_URL`), treat narrator/parser oddities as possibly model-induced — A/B them
   against the baseline running the same model before blaming the PR.
-- The server logs are `$PR_WORK_DIR/pr-<N>.log` / `base-<N>.log` — check them for
+- The server logs are `$PR_WORK_DIR/pr-<N>-<game>.log` / `base-<N>-<game>.log`. Check them for
   exceptions/`AI_FAILURE` when a response looks wrong.
 
 ### 4. Report, then tear down
@@ -321,8 +348,9 @@ python3 -m adventurebreaker.harness quiet "<repro>"
 - A ❌ is feedback on the **PR**, not a prod bug: report it to the user with repro +
   `file:line`. Don't file a zorkai issue or comment on the PR unless the user asks; no
   `finding`/ledger entry (the code isn't shipped).
-- `tools/zorkai-pr.sh down <N>` — stops both servers and removes the worktrees
-  (`status` lists what's running). Don't leave servers up.
+- `tools/zorkai-pr.sh down <N>` stops every server for the PR (all games, PR and
+  baseline) and removes the worktrees. `status` lists what's running. Don't leave servers
+  up, and stop any Vite servers and baseline web worktree you started in step 2b too.
 
 ## Gotchas (same hazards as `/play`)
 
