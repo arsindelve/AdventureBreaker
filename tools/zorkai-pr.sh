@@ -19,6 +19,10 @@
 # Ports: compose's 24/7 containers own 5100/5101/5103 (zork/planetfall/stationfall), so the PR
 # backend runs at that port +100 (5200/5201/5203) and the --base origin/main backend at +200.
 #
+# Several games for one PR: run `up` once per game. Each game's server gets its own pid, log and
+# save data (pr-<PR>-<game>.*), and the worktree is shared: a later `up` reuses it when it is
+# already at the PR's commit, so it never deletes the checkout another game's server runs from.
+#
 # Env: ZORKAI_DIR       ZorkAI checkout (default: ../ZorkAI next to this repo)
 #      ZORKAI_ENV_FILE  the .env holding the AI config (default: $ZORKAI_DIR/.env)
 #      PR_WORK_DIR      where worktrees, logs and save data go (default: $ZORKAI_DIR/../zorkai-pr)
@@ -40,6 +44,32 @@ project_for() {
   esac
 }
 port_for()     { case "$1" in zork) echo 5200;; planetfall) echo 5201;; stationfall) echo 5203;; esac; }
+
+# True if a server started for this worktree is still alive. <prefix> is pr-<PR> or base-<PR>;
+# <prefix>.pid is the single-game naming used before servers were labelled per game.
+server_running() {
+  local pidf
+  for pidf in "$PR_WORK_DIR/$1"-*.pid "$PR_WORK_DIR/$1.pid"; do
+    [ -f "$pidf" ] && kill -0 "$(cat "$pidf")" 2>/dev/null && return 0
+  done
+  return 1
+}
+
+# ensure_worktree <path> <commit-ish> <prefix>: reuse the worktree if it is already at the commit
+# (another game's server may be running from it); otherwise recreate it, but never out from under
+# a running server.
+ensure_worktree() {
+  local wt="$1" want have
+  want="$(git -C "$ZORKAI_DIR" rev-parse "$2^{commit}")"
+  if [ -d "$wt" ] && have="$(git -C "$wt" rev-parse HEAD 2>/dev/null)" && [ "$have" = "$want" ]; then
+    echo "   reusing worktree $wt"
+    return 0
+  fi
+  server_running "$3" \
+    && die "a $3 server is still running from $wt at another commit; run '$0 down ${3#*-}' first"
+  git -C "$ZORKAI_DIR" worktree remove --force "$wt" 2>/dev/null || true
+  git -C "$ZORKAI_DIR" worktree add --force --detach "$wt" "$want" >/dev/null
+}
 endpoint_for() { case "$1" in zork) echo ZorkOne;; planetfall) echo Planetfall;; stationfall) echo Stationfall;; esac; }
 
 ensure_repo() {
@@ -111,8 +141,7 @@ cmd_up() {
     || die "could not fetch refs/pull/$pr/$ref (closed-unmergeable PRs have no merge ref; try without --merge)"
 
   local wt="$PR_WORK_DIR/pr-$pr"
-  git -C "$ZORKAI_DIR" worktree remove --force "$wt" 2>/dev/null || true
-  git -C "$ZORKAI_DIR" worktree add --force --detach "$wt" "pr-$pr" >/dev/null
+  ensure_worktree "$wt" "pr-$pr" "pr-$pr"
   local sha mb; sha="$(git -C "$wt" rev-parse --short HEAD)"
   mb="$(git -C "$ZORKAI_DIR" merge-base origin/main "pr-$pr" 2>/dev/null || echo origin/main)"
   echo "   PR #$pr @ $sha  (worktree $wt)"
@@ -120,14 +149,13 @@ cmd_up() {
   git -C "$ZORKAI_DIR" diff --stat "$mb" "pr-$pr" | tail -40
 
   local port; port="$(port_for "$game")"
-  start "pr-$pr" "$wt" "$game" "$port"
+  start "pr-$pr-$game" "$wt" "$game" "$port"
 
   if [ "$base" = 1 ]; then
     local bwt="$PR_WORK_DIR/base-$pr"
-    git -C "$ZORKAI_DIR" worktree remove --force "$bwt" 2>/dev/null || true
-    git -C "$ZORKAI_DIR" worktree add --force --detach "$bwt" origin/main >/dev/null
+    ensure_worktree "$bwt" origin/main "base-$pr"
     echo "   baseline origin/main @ $(git -C "$bwt" rev-parse --short HEAD)"
-    start "base-$pr" "$bwt" "$game" "$((port + 100))"
+    start "base-$pr-$game" "$bwt" "$game" "$((port + 100))"
   fi
 
   echo
@@ -139,14 +167,15 @@ cmd_up() {
 
 cmd_down() {
   local pr="${1:-}"; [[ "$pr" =~ ^[0-9]+$ ]] || die "usage: $0 down <PR>"
-  for label in "pr-$pr" "base-$pr"; do
-    local pidf="$PR_WORK_DIR/$label.pid"
-    if [ -f "$pidf" ]; then
+  for prefix in "pr-$pr" "base-$pr"; do
+    local pidf
+    for pidf in "$PR_WORK_DIR/$prefix"-*.pid "$PR_WORK_DIR/$prefix.pid"; do
+      [ -f "$pidf" ] || continue
       local pid; pid="$(cat "$pidf")"
       pkill -P "$pid" 2>/dev/null || true; kill "$pid" 2>/dev/null || true
-      rm -f "$pidf"; echo "stopped $label"
-    fi
-    git -C "$ZORKAI_DIR" worktree remove --force "$PR_WORK_DIR/$label" 2>/dev/null && echo "removed worktree $label" || true
+      rm -f "$pidf"; echo "stopped $(basename "$pidf" .pid)"
+    done
+    git -C "$ZORKAI_DIR" worktree remove --force "$PR_WORK_DIR/$prefix" 2>/dev/null && echo "removed worktree $prefix" || true
   done
   git -C "$ZORKAI_DIR" worktree prune
 }
