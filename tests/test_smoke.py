@@ -10,7 +10,7 @@ from pathlib import Path
 
 from adventurebreaker import __version__, config, coverage, oracles
 from adventurebreaker.client import ApiResult
-from adventurebreaker.harness import build_parser
+from adventurebreaker.harness import build_parser, resolve_save_id
 from adventurebreaker.models import GameResponse
 
 REPO = Path(__file__).resolve().parent.parent
@@ -119,6 +119,25 @@ class TestCLI(unittest.TestCase):
         self.assertEqual(args.game, "zork")
         args = p.parse_args(["play", "examine", "the", "troll"])
         self.assertEqual(args.command, ["examine", "the", "troll"])
+
+
+class TestRestoreBySaveName(unittest.TestCase):
+    SAVES = json.dumps([
+        {"id": "aaa-1", "name": "reveal", "date": "2026-12-20T15:40:01Z"},
+        {"id": "bbb-2", "name": "reveal", "date": "2026-12-20T15:41:07Z"},
+        {"id": "ccc-3", "name": "other", "date": "2026-12-20T15:39:00Z"},
+    ])
+
+    def test_name_resolves_to_newest_save_with_that_name(self):
+        self.assertEqual(resolve_save_id(self.SAVES, "reveal"), "bbb-2")
+
+    def test_id_is_kept(self):
+        self.assertEqual(resolve_save_id(self.SAVES, "aaa-1"), "aaa-1")
+
+    def test_unknown_ref_and_bad_listing_pass_through(self):
+        self.assertEqual(resolve_save_id(self.SAVES, "nope"), "nope")
+        self.assertEqual(resolve_save_id("<html>500</html>", "reveal"), "reveal")
+        self.assertEqual(resolve_save_id("", "reveal"), "reveal")
 
 
 class TestSpines(unittest.TestCase):

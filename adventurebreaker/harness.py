@@ -265,11 +265,33 @@ def cmd_saves(args):
         print(res.raw_text[:400])
 
 
+def resolve_save_id(saves_raw: str, ref: str) -> str:
+    """The backend restores by save id only; `save <name>` checkpoints are referred to by name.
+
+    Given the raw `saves` listing, return `ref` unchanged when it is already an id (or nothing in the
+    listing matches it), otherwise the id of the newest save with that name. Without this, `restore
+    <name>` sends the name as the id and the backend answers HTTP 500 ("had empty game data").
+    """
+    try:
+        saves = [s for s in (json.loads(saves_raw) or []) if isinstance(s, dict)]
+    except Exception:
+        return ref
+    if any(s.get("id") == ref for s in saves):
+        return ref
+    named = [s for s in saves if s.get("name") == ref and s.get("id")]
+    if not named:
+        return ref
+    return max(named, key=lambda s: str(s.get("date") or ""))["id"]
+
+
 def cmd_restore(args):
     run = _load_run(args.run)
-    res = _client(run).restore(run.session_id, run.client_id, args.id)
+    client = _client(run)
+    save_id = resolve_save_id(client.list_saves(run.client_id).raw_text, args.id)
+    res = client.restore(run.session_id, run.client_id, save_id)
     g = res.game()
-    print(f"restore {args.id}: HTTP {res.status}")
+    shown = args.id if save_id == args.id else f"{args.id} ({save_id})"
+    print(f"restore {shown}: HTTP {res.status}")
     if g:
         run.last_response = g.raw
         run.save()
@@ -405,7 +427,7 @@ def build_parser():
     sp.add_argument("name")
     sub.add_parser("saves").set_defaults(func=cmd_saves)
     sp = sub.add_parser("restore"); sp.set_defaults(func=cmd_restore)
-    sp.add_argument("id")
+    sp.add_argument("id", help="save id, or the name given to `save` (newest save with that name)")
 
     sp = sub.add_parser("finding"); sp.set_defaults(func=cmd_finding)
     sp.add_argument("--severity", required=True, choices=oracles.SEVERITIES)

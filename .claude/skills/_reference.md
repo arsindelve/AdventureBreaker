@@ -215,9 +215,13 @@ re-extraction command + source fixtures are in the README "Usage" section:
 
 - `restore` **resets the survival clock** — the cure for Planetfall sleep/hunger death
   mid-probe.
+- The backend restores **by save id only**. The harness `restore <name>` looks the name up
+  in `saves` and sends the newest matching save's id (it prints `restore <name> (<id>)`).
+  Before that fix, a name went through as the id and the backend answered **HTTP 500**
+  ("Saved gamed <name> had empty game data"), so the fork silently didn't roll back.
 - The endpoint flakes (intermittent **HTTP 500** *and* **HTTP 0** — a client-side
-  network failure / no response). Before giving up: **`restore <name>` sometimes fails
-  where `restore <id>` works** — get the id from `saves` and restore by id. If both fail,
+  network failure / no response). Before giving up: retry with the id from `saves`
+  (`restore <id>`). If that fails too,
   fall back to a fresh `new` + `spine-run`. On HTTP 0 the save id may never have been
   captured, so `saves` can show **nothing to restore** — assume the checkpoint may not exist.
 - Forking model: `save` a checkpoint → probe destructively → `restore` to continue. Never
