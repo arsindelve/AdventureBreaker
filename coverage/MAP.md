@@ -1,6 +1,6 @@
 # AdventureBreaker coverage map
 
-_Generated 2026-12-18T14:25:18Z · target_sha `ab8008a`_
+_Generated 2026-12-28T02:44:11Z · target_sha `650a71c`_
 
 Per-area category coverage (covered / total categories), worst severity seen, and the revision last tested against.
 
@@ -25,7 +25,7 @@ Per-area category coverage (covered / total categories), worst severity seen, an
 | Courtyard | 3/16 | clean | `b8dc239` | - |
 | Crag | 3/16 | clean | `unknown` | - |
 | Deck Eight | 3/16 | low | `b8dc239` | - |
-| Deck Nine | 7/16 | medium | `ab8008a` | AB-124 |
+| Deck Nine | 8/16 | medium | `650a71c` | AB-124, AB-130 |
 | Dorm Corridor | 2/16 | clean | `unknown` | - |
 | Elevator Lobby | 5/16 | medium | `0772234` | AB-108, AB-119, AB-122 |
 | Escalator | 1/16 | clean | `3aa201c` | - |
@@ -113,16 +113,16 @@ Per-area category coverage (covered / total categories), worst severity seen, an
 | Damp Cave | 1/16 | low | `6d85ba6` | - |
 | Deep Canyon | 1/16 | low | `6d85ba6` | - |
 | Dome Room | 2/16 | clean | `6d85ba6` | - |
-| East of Chasm | 1/16 | clean | `6d85ba6` | - |
+| East of Chasm | 1/16 | clean | `650a71c` | - |
 | East-West Passage | 1/16 | low | `6d85ba6` | - |
 | Egyptian Room | 2/16 | clean | `6d85ba6` | - |
 | End of Rainbow | 3/16 | low | `6d85ba6` | - |
 | Engravings Cave | 1/16 | clean | `6d85ba6` | - |
 | Entrance to Hades | 5/16 | high | `6d85ba6` | - |
-| Gallery | 2/16 | clean | `6d85ba6` | - |
+| Gallery | 2/16 | clean | `650a71c` | - |
 | Kitchen | 7/16 | low | `ab8008a` | - |
 | Land of the Dead | 0/16 | clean | `-` | - |  ⬅ untouched
-| Living Room | 6/16 | low | `unknown` | - |
+| Living Room | 8/16 | medium | `650a71c` | AB-131, AB-132 |
 | Loud Room | 1/16 | high | `6d85ba6` | - |
 | Maintenance Room | 4/16 | clean | `unknown` | - |
 | Mirror Room | 4/16 | high | `6d85ba6` | - |
