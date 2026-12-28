@@ -1,6 +1,6 @@
 # AdventureBreaker durable findings
 
-_Generated 2026-12-18T14:25:18Z · 129 finding(s)_
+_Generated 2026-12-28T02:44:10Z · 132 finding(s)_
 
 ## AB-047 [CRITICAL] Planetfall prod: session fully resets (moves/inventory/time revert to near-initial) after ~14 consecutive wait/idle commands  · _open_
 
@@ -506,6 +506,13 @@ PR #582 (fix for the issue AdventureBreaker filed as zorkai#580) is LIVE and gen
 
 History reaches the model (GameEngine.cs:1132-1139, :239, :813; tested in LoggingAndHistoryTests.cs:556-559 and OpenAIClientBehaviorTests.cs:54-55), but NullIntent -> ProcessNullIntent (GameEngine.cs:1058-1061) -> CommandHasNoEffectOperationRequest opens with 'no such object can be found here' for anything not in the room, treats input as an action, and ends with NoInventionGuard ('add no new information', Request.cs:10-13), at DeflectionTemperature 0.4. The history system message (ChatGPTClient.cs:69-79) is newest-first and unnumbered. The Secrets Manager prompt appears to wave off meta questions. Recall fails for player input, engine output and the narrator's own output alike, so the split is not input vs output.
 
+## AB-131 [MEDIUM] 'What item are you referring to?' swallows the next command: 'take it' then 'examine the sword' takes the sword  · _filed#633_
+
+- game `zork` · area `Living Room` · category `parser` · target_sha `650a71c`
+- command: `take it; examine the sword`
+
+3/3 on prod; 'examine rug' tries to lift the rug. ItProcessor.cs:33-55 substitutes the whole reply for 'it' in the pending command. #624 fixed the sibling 'Do you mean' question only; #621 added a second route to this one (GameEngine.cs:733 AskWhich). Real answers still work 2/2.
+
 ## AB-001 [LOW] Narrator invents a paint-splattered broom not present in the room  · _fixed#234_
 
 - game `zork` · area `Studio` · category `narrator-hallucination` · target_sha `c31e9ec`
@@ -785,6 +792,13 @@ Chronometer() rolls Random.Next(4500,4700) on every engine build (Chronometer.cs
 
 UpATree.cs:117-121 lists 'climb down' in descentPhrases next to jump/leap, so it prints 'In a feat of unaccustomed daring, you manage to land on your feet without killing yourself.' before the Forest Path description. In the original, CLIMB DOWN is V-CLIMB-DOWN -> V-CLIMB-UP P?DOWN, a plain walk down (gverbs.zil:279); that line is only in V-LEAP's UP-A-TREE branch (gverbs.zil:832-837). Pre-existing, found during the 3.2.1 smoke test. Ledger only (user's choice), not filed.
 
+## AB-130 [LOW] Regression in 3.4.0: after a 'Do you mean' question, take adds a false 'nothing of the sort is here' (PR #624)  · _filed#632_
+
+- game `planetfall` · area `Deck Nine` · category `take-drop` · target_sha `650a71c`
+- command: `drop it; take the card`
+
+8/12 on prod after the Deck Nine question, 0/3 after an ordinary reply, 0/4 after Zork's lantern question. TakeDropSelector.cs:89 asks Jev for something unknown with game_response=LastResponse in the state (:103); that question alone scores 0.40-0.64 with the question text vs 0.01 without, threshold 0.5. The right object is taken.
+
 ## AB-016 [INFO] UNREPRODUCED: harness session showed moves reset 11->0 (Deck Nine) after 'drop brush'  · _open_
 
 - game `planetfall` · area `Gangway / session-state durability (prod)` · category `other` · target_sha `unknown`
@@ -875,3 +889,10 @@ Prod 3.2.1, 3/3 (also 'look inside the window'): 'The kitchen window is open, bu
 - command: `enter the house`
 
 3.2.1 = one commit, #607 (deploy fix). 3.1.0 and 3.2.0 deploys had pushed the Lambdas but failed at Build Front End Zork (hints_enabled TS2339), so the backends were on 3.2.0 while the web clients sat on 3.0.0. Deploy run 50226948905 (release, success) synced both clients: newzork.ai and planetfall.ai bundles carry version 3.2.1, the prod base_url and hints_enabled=false, Last-Modified 04:49Z. Verified live: #602/#604 window: 12 entry phrasings reach the Kitchen, 6 exit phrasings leave, 5 phrasings with the window closed answer 'The kitchen window is closed.', look through/out of works both sides, 'climb out of the window' outside and 'walk around' stay put, 'go into the house' inside answers 'You're already in the house.', Clearing 'go to the forest' reaches Forest Path, 'climb tree' goes up. #605: close it after going through the window closes the window (not a carried open sack), both directions; drop it after a move by room name (+look/+inventory) drops the carried item, 3/3. #606: narrator recalls a token from two turns back across separate web requests, Zork and Planetfall. #600: 'tell me about my location' is a Look; 0/20 narrator replies have curly quotes (8 with quotes); gpt-5.4 voice. #598/#601: narrationToken on GET and POST in both games; /narrate returns 403 for no/forged/tampered/arbitrary/wrong-room; a valid Zork call returns 200 audio/mpeg (14.6 KB MP3). Not gameplay-testable: #599 (model list, CI check, alarms). Not exercised: the narrator-voice UI toggle and Safari unlock (browser only); climb in the boat/out of bed (#604); praying at the altar forgets the left object (#605). Info AB-125/AB-126 (walk to / look in window; user ruled not regressions).
+
+## AB-132 [INFO] 3.4.0 smoke-tested in prod: 2 new bugs (#632, #633), open #625 and #628 now live, the rest passes  · _open_
+
+- game `zork` · area `Living Room` · category `release-verification` · target_sha `650a71c`
+- command: `take everything but the sword`
+
+Deploy run 52170578332 success; both web bundles carry 3.4.0. Tag 3.3.0 points at the same commit (650a71c). PASS: #611 (limerick no/yes/no-it's-terrible 6/6 when read right before answering; player input, chronometer number and narrator's own reply recalled); #618 (GET intro time stable and first move continues it, Planetfall and Stationfall 3/3 each); #620 (reload after free commands shows a look, both games); #624 (exclusions, groups, held containers, missing items, trophy-case points, load limit, 'drop them' reply, which-one replies incl. a new command); #615/#617/#627 in Chromium on the live sites. PARTIAL: #621 (idioms, him, it OK; #625 'read it' ID card 3/3 still asks; #633); #623 (speech to Floyd OK; #628 'what is floyd holding?' lifts him 3/3). Not gameplay-testable: #610, #616, #619, #622. Not exercised: two-pronoun don't-know message, Floyd's held card, Planetfall two-red-doors case, Firefox/WebKit. Restore by name returned HTTP 500 because the harness sent the name as the id.
