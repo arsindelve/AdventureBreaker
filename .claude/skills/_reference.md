@@ -215,11 +215,14 @@ re-extraction command + source fixtures are in the README "Usage" section:
 
 - `restore` **resets the survival clock** — the cure for Planetfall sleep/hunger death
   mid-probe.
-- The endpoint flakes (intermittent **HTTP 500** *and* **HTTP 0** — a client-side
-  network failure / no response). Before giving up: **`restore <name>` sometimes fails
-  where `restore <id>` works** — get the id from `saves` and restore by id. If both fail,
-  fall back to a fresh `new` + `spine-run`. On HTTP 0 the save id may never have been
-  captured, so `saves` can show **nothing to restore** — assume the checkpoint may not exist.
+- `restore <name>` looks the name up and restores the newest save with it. The backend itself
+  takes ids only and answers a name with **HTTP 500**, so a 500 seen before this lookup existed
+  may have been that and not a flake.
+- Check that `restore` printed `HTTP 200` before probing. If it didn't, you're still in the old
+  state and the next probes aren't independent. On HTTP 0 (no response) a save may not exist:
+  check `saves`, and fall back to a fresh `new` + `spine-run`.
+- After a restore, the game's last reply is the engine's `look`. To test a reply to an earlier
+  question (e.g. the Brig limerick), repeat the command that asks it first.
 - Forking model: `save` a checkpoint → probe destructively → `restore` to continue. Never
   interleave manual commands before a `spine-run` (the **spine-desync trap**: the
   walkthrough replays against changed state and diverges — inventory/score reset).
