@@ -265,9 +265,26 @@ def cmd_saves(args):
         print(res.raw_text[:400])
 
 
+def _resolve_save_id(client: ApiClient, client_id: str, wanted: str) -> str:
+    """The backend restores by id only (a name is an HTTP 500), so look a name up.
+
+    Newest wins when a name was used twice. An unknown value is returned as given.
+    """
+    try:
+        saves = json.loads(client.list_saves(client_id).raw_text)
+    except ValueError:
+        return wanted
+    if not isinstance(saves, list) or any(s.get("id") == wanted for s in saves):
+        return wanted
+    named = [s for s in saves if s.get("name") == wanted]
+    return max(named, key=lambda s: s.get("date") or "")["id"] if named else wanted
+
+
 def cmd_restore(args):
     run = _load_run(args.run)
-    res = _client(run).restore(run.session_id, run.client_id, args.id)
+    client = _client(run)
+    save_id = _resolve_save_id(client, run.client_id, args.id)
+    res = client.restore(run.session_id, run.client_id, save_id)
     g = res.game()
     print(f"restore {args.id}: HTTP {res.status}")
     if g:

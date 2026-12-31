@@ -10,7 +10,7 @@ from pathlib import Path
 
 from adventurebreaker import __version__, config, coverage, oracles
 from adventurebreaker.client import ApiResult
-from adventurebreaker.harness import build_parser
+from adventurebreaker.harness import _resolve_save_id, build_parser
 from adventurebreaker.models import GameResponse
 
 REPO = Path(__file__).resolve().parent.parent
@@ -26,6 +26,35 @@ def _result(payload, *, status=200, method="POST", transport_error=None, raw=Non
         json=payload if isinstance(payload, dict) else None,
         parse_error=None, transport_error=transport_error,
     )
+
+
+class TestResolveSaveId(unittest.TestCase):
+    """`restore <id|name>`: the backend takes ids only, so names are looked up."""
+
+    SAVES = [
+        {"id": "id-old", "name": "brig", "date": "2026-12-27T21:00:00"},
+        {"id": "id-new", "name": "brig", "date": "2026-12-27T22:00:00"},
+        {"id": "id-other", "name": "cards", "date": "2026-12-27T23:00:00"},
+    ]
+
+    def _resolve(self, wanted, raw=None):
+        raw = json.dumps(self.SAVES) if raw is None else raw
+
+        class Client:
+            def list_saves(self, client_id):
+                return _result(None, raw=raw)
+
+        return _resolve_save_id(Client(), "client", wanted)
+
+    def test_name_becomes_its_newest_id(self):
+        self.assertEqual(self._resolve("brig"), "id-new")
+
+    def test_id_is_kept(self):
+        self.assertEqual(self._resolve("id-old"), "id-old")
+
+    def test_unknown_or_unreadable_is_returned_as_given(self):
+        self.assertEqual(self._resolve("nope"), "nope")
+        self.assertEqual(self._resolve("brig", raw="Internal Server Error"), "brig")
 
 
 class TestPackage(unittest.TestCase):
